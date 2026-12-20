@@ -9,7 +9,7 @@ import numpy as np
 from voice_tools.core.files import write_json
 from voice_tools.tools.sip.assertions import apply_assertions, evaluate, validate_assertions
 from voice_tools.tools.sip.scenario import load_scenario, template
-from tests.sip.test_runner import Clock, FakeBackend
+from tests.sip.runner_fixture import Clock, FakeBackend
 from voice_tools.tools.sip.runner import execute
 
 

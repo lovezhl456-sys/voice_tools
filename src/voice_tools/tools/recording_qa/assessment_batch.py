@@ -4,15 +4,15 @@ from dataclasses import asdict, replace
 from datetime import datetime, timezone
 import hashlib
 import json
-from pathlib import Path
 import shutil
 
 from voice_tools import __version__
+from voice_tools.audio.discovery import discover
 from voice_tools.audio.io import read_wav, write_wav
 from voice_tools.audio.health import waveform
 from voice_tools.core.files import new_output, sha256, write_json
 from .assessment import ALGORITHM, DECISIONS, Policy, assess
-from .batch import discover, load_evidence
+from .batch import load_evidence
 from .reports import write_csv
 
 

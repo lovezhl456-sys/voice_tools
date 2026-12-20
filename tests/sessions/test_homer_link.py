@@ -6,7 +6,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-from tests.homer.test_client import FakeHomer, SECRET, message
+from tests.homer.support import FakeHomer, SECRET, message
 from voice_tools.core.files import write_json
 from voice_tools.tools.sessions.homer import correlate, search_remote
 from voice_tools.tools.sessions.store import build, search

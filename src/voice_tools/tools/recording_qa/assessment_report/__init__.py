@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from .assessment_review import FIELDS, validate_record
+from ..assessment_review import FIELDS, validate_record
 
 ROOT = Path(__file__).parent
 

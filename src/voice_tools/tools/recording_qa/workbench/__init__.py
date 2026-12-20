@@ -36,7 +36,7 @@ def add_previews(output, record, audio, include_audio):
 
 
 def render_workbench(output, records, summary, hide_paths=False):
-    from .reports import LABELS, EVIDENCE, REVIEW_FIELDS, EXTRA_REVIEW_FIELDS
+    from ..review_fields import LABELS, EVIDENCE, REVIEW_FIELDS, EXTRA_REVIEW_FIELDS
     fields = ("sample_id", "audio_sha256", "result", "waveform", "playback_sources", "clips", "error")
     data = {"records": [{**{k: r[k] for k in fields if k in r}, "input": Path(r["input"]).name if hide_paths else r["input"]} for r in records],
             "summary": summary, "labels": LABELS, "evidence": EVIDENCE,

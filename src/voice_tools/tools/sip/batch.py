@@ -11,7 +11,8 @@ from pathlib import Path
 
 from voice_tools.core.files import new_output, read_json, write_json
 from .processes import termination_as_interrupt
-from .scenario import load_scenario, number, object_fields, text
+from .fields import number, object_fields, text
+from .scenario import load_scenario
 
 
 def resolve_scenario(source, base):

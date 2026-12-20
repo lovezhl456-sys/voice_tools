@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "voice-tools"
-version = "0.23.3"
+version = "0.23.4"
 description = "本地运行、CPU 优先的语音工具集"
 readme = "README.md"
 license = {file = "LICENSE"}
@@ -36,8 +36,14 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "voice_tools.tools.workbench" = ["web/*.html", "web/*.css", "web/*.js"]
-"voice_tools.tools.detect" = ["*.js", "*.html", "*.css", "resources/*.json", "resources/*.txt"]
-"voice_tools.tools.recording_qa" = ["*.js", "*.html", "*.css", "resources/*.json", "resources/*.txt"]
+"voice_tools.tools.detect" = ["resources/*.json", "resources/*.txt", "resources/*.js"]
+"voice_tools.tools.detect.editor" = ["*.css", "*.html", "*.js"]
+"voice_tools.tools.detect.recording_workspace" = ["*.css", "*.html", "*.js"]
+"voice_tools.tools.detect.report" = ["*.css", "*.html", "*.js"]
+"voice_tools.tools.detect.workbench" = ["*.css", "*.html", "*.js"]
+"voice_tools.tools.recording_qa" = ["resources/*.json", "resources/*.txt"]
+"voice_tools.tools.recording_qa.workbench" = ["*.js"]
+"voice_tools.tools.recording_qa.assessment_report" = ["*.css", "*.html", "*.js"]
 "voice_tools.core.review" = ["*.html", "*.css", "*.js", "vendor/*.js", "vendor/*.txt", "vendor/*.json"]
 "voice_tools.tools.task" = ["web/*.html", "web/*.css", "web/*.js", "web/*.json"]
 

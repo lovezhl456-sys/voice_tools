@@ -1,7 +1,7 @@
 """Chinese case scaffolds explicitly require authorized recordings."""
-from pathlib import Path
 
 from voice_tools.core.files import new_output, write_json
+from voice_tools.core.sip_contract import template
 from .config import DEFAULTS
 
 CASES = (
@@ -14,7 +14,6 @@ CASES = (
 
 
 def case(kind, detector=None):
-    from voice_tools.tools.sip.scenario import template
     selected = next((r for r in CASES if r[0] == kind), None)
     if selected is None:
         raise ValueError("未知中文时序模板")

@@ -10,6 +10,7 @@ voice_tools/
 ├── src/voice_tools/
 │   ├── cli.py                    # voice-tools 入口，只负责装配
 │   ├── audio/
+│   │   ├── discovery.py          # WAV 目录展开、去重和排序
 │   │   ├── io.py                 # WAV、采样率、声道、文件完整性
 │   │   ├── activity.py           # 能量活动 / 可选 WebRTC VAD
 │   │   ├── formats.py            # 可选 FFmpeg、格式探测和转换
@@ -18,6 +19,7 @@ voice_tools/
 │   ├── core/
 │   │   ├── files.py              # JSON、摘要、输出目录保护
 │   │   ├── command.py            # 机器调用 JSON 封套
+│   │   ├── sip_contract.py      # SIP 与时序基准共同使用的场景模板
 │   │   ├── packets.py            # 明确同采集点分片合并与来源校验
 │   │   └── schema.py             # 从解析器导出命令契约
 │   └── tools/
@@ -30,11 +32,17 @@ voice_tools/
 │       │   ├── batch.py          # 批量调度、逐文件错误隔离
 │       │   ├── reports.py        # 此工具专属的可读报告
 │       │   ├── review.py         # 人工标注、黄金集、评估
-│       │   ├── workbench.py      # 复核页生成、声道预览与片段映射
-│       │   ├── review.html       # 离线复核模板，脚本为 review.js
+│       │   ├── review_fields.py  # 复核标签、证据与导入导出字段
+│       │   ├── workbench/        # 复核页生成、声道预览、片段映射与交互
+│       │   ├── assessment_report/ # 整通质检报告与配套资源
 │       │   ├── dataset.py        # 冻结时间轴供人工核对
 │       │   ├── compare.py        # 同样本、窗口和时限的版本比较
 │       │   └── metrics.py        # 分层指标、拒判覆盖率与区间
+│       ├── detect/
+│       │   ├── editor/            # 规则编辑器和浏览器校验契约
+│       │   ├── workbench/         # 固定集工作区
+│       │   ├── recording_workspace/ # 目录清单、标注任务和归档
+│       │   └── report/            # 独立检测报告
 │       ├── capture/              # SSH/fs_cli、限时抓包、SCP 和批量快照
 │       ├── sessions/             # SQLite 会话索引、导出与 HOMER CLI 联动
 │       ├── report/               # 多音频/PCAP 与会话证据 HTML 报告
@@ -70,6 +78,17 @@ voice_tools/
 号码抓包由 `capture/numbers.py` 部署并取回，`capture/number_remote.py` 监督限时采集，通过独立 Python 模块进程启动 `sessions/number_bundle.py`。双方使用已停止的采集清单和公共 `core/capture_contract.py` 交换状态；采集工具不导入会话索引/导出的实现。远端运行时 ZIP 仅包含所需的标准库模块，拆包使用目标机 tshark/mergecap。输出协议见[号码抓包](capture-by-number.md)。
 
 SIP 自动拨测位于 `tools/sip/`，通过 `voice-tools sip` 和 `voice-sip` 接入。离线校验/素材层与 PJSUA2 原生子进程分离；`runner.py` 管理有上限的单通话策略，`pcap.py` 用 tshark 和 G.711 解码准备素材，`sipp.py` 管理独立回放包。接收录音与本地播放源重建使用不同产物名称和证据类型。详细契约见 [SIP Agent 文档](sip-ai.md)，使用说明见 [SIP 手册](sip.md)。
+
+## 模块边界与发布检查
+
+页面渲染代码和专用 HTML、样式、脚本放在同名包内，原来的 Python 导入名、HTTP 地址和导出文件名保持可用。检测报告与录音工作台共享 `detect/resources/duplex-timeline.js`。新增资源时核对 `pyproject.toml` 和实际 wheel，导出页必须能脱离源码打开。
+
+- 顶层 CLI 装配各工具的 schema，`core/schema.py` 负责通用命令树。检测与质检都从 `audio/discovery.py` 取得 WAV 文件列表，质检可使用检测编辑器。
+- `recording_workspace/library.py` 读取关联目录、文件摘要和复核记录。`archive.py` 在数据库快照上导出，检查录音在拷贝前后的完整性。工作区入口负责请求分发、任务与锁。
+- `sip/fields.py` 同时服务于场景和断言校验。`recording_qa/review_fields.py` 统一复核字段。`gaps/echo_matching.py` 对录音与抓包提供相同的信号匹配算法。以上模块均不回调其调用方。
+- 跨套件的模拟后端、回环对端和 HOMER 响应放在 `tests/sip/runner_fixture.py`、`tests/sip/loopback_fixture.py` 和 `tests/homer/support.py`。测试不得导入其他用例或按测试方法名初始化场景。
+
+运行 [模块检查](../scripts/quality/check_modules.py) 核对包括函数内静态导入在内的依赖图，可选对照已安装 wheel。动态入口和运行时结果由 [测试指南](testing.md) 中的命令行和浏览器流程覆盖。
 
 ## 新工具怎么加入
 

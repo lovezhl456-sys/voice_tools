@@ -14,9 +14,9 @@ from unittest.mock import patch
 from voice_tools.core.files import write_json
 from voice_tools.tools.sip import service
 from voice_tools.tools.sip.pcap import media_from_stream
-from voice_tools.tools.sip.scenario import load_scenario, template
+from voice_tools.tools.sip.scenario import template
 from tests.sip.fixtures import tone
-from tests.sip import test_runner
+from tests.sip.runner_fixture import RunnerFixture
 
 
 class InputBoundaries(unittest.TestCase):
@@ -91,42 +91,36 @@ class ServiceFailures(unittest.TestCase):
             self.assertEqual((root / 'run/worker-result.invalid.json').read_text(), '{"status":')
 
 
-class FinalizationFailure(unittest.TestCase):
+class FinalizationFailure(RunnerFixture, unittest.TestCase):
     def test_details_failure_does_not_skip_native_cleanup(self):
-        fixture = test_runner.RunnerTests('test_ordered_actions_and_evidence_semantics'); fixture.setUp()
-        self.addCleanup(fixture.doCleanups)
         def configure(backend):
             def broken(): raise RuntimeError('details unavailable')
             backend.details = broken
-        result = fixture.execute(configure)
-        self.assertTrue(fixture.backend.closed)
+        result = self.execute(configure)
+        self.assertTrue(self.backend.closed)
         self.assertEqual(result['status'], 'failed')
-        self.assertTrue((fixture.root / 'result.json').exists())
+        self.assertTrue((self.root / 'result.json').exists())
 
     def test_cleanup_failure_keeps_original_call_failure(self):
-        fixture = test_runner.RunnerTests('test_ordered_actions_and_evidence_semantics'); fixture.setUp()
-        self.addCleanup(fixture.doCleanups)
         def configure(backend):
             backend.failure = 'media transport failed'
             def broken(): backend.closed = True; raise RuntimeError('cleanup failed')
             backend.close = broken
-        result = fixture.execute(configure)
+        result = self.execute(configure)
         self.assertEqual(result['error']['code'], 'MEDIA_ERROR')
         self.assertEqual(result['secondary_errors'][0]['code'], 'CLEANUP_ERROR')
-        self.assertTrue(fixture.backend.closed)
+        self.assertTrue(self.backend.closed)
 
     def test_final_journal_failure_still_saves_result(self):
         from voice_tools.tools.sip.runner import Journal
-        fixture = test_runner.RunnerTests('test_ordered_actions_and_evidence_semantics'); fixture.setUp()
-        self.addCleanup(fixture.doCleanups)
         original = Journal.emit
         def emit(journal, event, **fields):
             if event == 'run_end': raise OSError('journal unavailable')
             return original(journal, event, **fields)
-        with patch.object(Journal, 'emit', emit): result = fixture.execute()
-        self.assertTrue(fixture.backend.closed)
+        with patch.object(Journal, 'emit', emit): result = self.execute()
+        self.assertTrue(self.backend.closed)
         self.assertEqual(result['error']['code'], 'JOURNAL_ERROR')
-        self.assertTrue((fixture.root / 'result.json').exists())
+        self.assertTrue((self.root / 'result.json').exists())
 
 
 class NativeAdapterLifecycle(unittest.TestCase):

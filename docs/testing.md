@@ -68,10 +68,11 @@ env -u VOICE_TOOLS_SIP_LOOPBACK -u VOICE_TOOLS_NISQA_MODEL_DIR -u VOICE_TOOLS_NI
 
 ```bash
 python scripts/check_review.py --out .artifacts/review-check
+python scripts/quality/check_modules.py --package-root .artifacts/review-check/package
 python scripts/check_detection.py --package-root .artifacts/review-check/package --out .artifacts/detect-check
 ```
 
-复核需 16 项通过，检测／编辑／工作区／统一工作台需 40 项通过；均不得有失败、跳过、重试通过或缺失能力。`verification.json`、`browser-results.json`、截图、导出文件与合成录音是可验证产物。随后运行精简后保留的补充检查：
+默认桌面项目覆盖复核 R01–R08 共 8 项，以及检测、编辑、工作区和统一工作台共 20 项。上述浏览器检查不得有失败、跳过、重试通过或缺失能力。模块检查会核对静态依赖、测试互引及安装包中的实际文件。`verification.json`、`browser-results.json`、截图、导出文件与合成录音是可验证产物。随后运行精简后保留的补充检查：
 
 ```bash
 env -u VOICE_TOOLS_SIP_LOOPBACK -u VOICE_TOOLS_NISQA_MODEL_DIR -u VOICE_TOOLS_NISQA_AUDIO -u VOICE_TOOLS_TEST_LATENCY_DIR -u VOICE_TOOLS_TEST_QA_MODEL_DIR \

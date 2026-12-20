@@ -22,7 +22,7 @@ MAX_BODY = 1024 * 1024
 
 class EditorApplication:
     def __init__(self, database, inputs, output):
-        from voice_tools.tools.recording_qa.batch import discover
+        from voice_tools.audio.discovery import discover
         self.database = Path(database).resolve()
         self.output = Path(output).resolve()
         from .workbench import Workbench, restore_inputs

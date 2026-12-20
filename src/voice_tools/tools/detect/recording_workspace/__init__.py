@@ -1,79 +1,36 @@
 """Local recording browser, asynchronous annotation and portable review export."""
-from contextlib import closing
-import csv
-import hashlib
-from io import StringIO
 import json
 import os
 from pathlib import Path
 import secrets
-from tempfile import TemporaryDirectory, TemporaryFile
+from tempfile import TemporaryDirectory
 from threading import Lock, Thread
 import uuid
-from zipfile import ZipFile
 
 from voice_tools import __version__
 from voice_tools.audio.formats import decode, probe
 from voice_tools.audio.health import waveform
 from voice_tools.audio.io import read_wav, write_wav
-from voice_tools.core.files import sha256
-from . import engine, recording_history, rule_drafting, store, timeline_rules
-from .definition import canonical, fingerprint, parse_document
-from .waveform_window import read_window
+from .. import engine, recording_history, rule_drafting, store, timeline_rules
+from ..definition import canonical, fingerprint, parse_document
+from ..waveform_window import read_window
+from .archive import export_archive
+from .library import (
+    browse_folders, file_stamp, folder_config, list_entries, public_finding, read_entry,
+    read_findings, scan,
+)
 
-FORMATS = {'.wav', '.flac', '.mp3', '.m4a', '.ogg'}
 API = '/api/recordings/'
 MANUAL = {'schema_version': '1.0', 'id': 'workbench-manual', 'version': '1', 'name': '人工补标',
           'metrics': {'duration': {'kind': 'duration_s', 'channel': 0}},
           'rules': [{'id': 'manual', 'label': '人工补标', 'when': {'metric': 'duration', 'op': 'lt', 'value': 0}}]}
-ASSETS = {
-    '/recordings/app.js': 'recording_workspace.js',
-    '/recordings/style.css': 'recording_workspace.css',
-    '/recordings/inspector.js': 'waveform-inspector.js',
-    '/recordings/timeline.js': 'duplex-timeline.js',
-}
 PAGE = Path(__file__).parent
-
-
-def browse_folders(request):
-    selected = request.get('folder', '')
-    if not isinstance(selected, str):
-        raise ValueError('请选择有效的文件夹')
-    try:
-        directory = Path(selected).expanduser() if selected else Path.home()
-        if not directory.is_absolute():
-            raise ValueError('请输入绝对路径，或从主目录开始浏览')
-        directory = directory.resolve(strict=True)
-        children = []
-        with os.scandir(directory) as entries:
-            for entry in entries:
-                if entry.name.startswith('.') and not request.get('show_hidden'):
-                    continue
-                try:
-                    if entry.is_dir():
-                        children.append({'name': entry.name, 'path': entry.path})
-                except OSError:
-                    continue
-    except PermissionError:
-        raise ValueError('没有权限浏览这个文件夹，可以选择其他目录') from None
-    except (OSError, RuntimeError):
-        raise ValueError('无法打开这个文件夹，可以从主目录重新选择') from None
-    children.sort(key=lambda child: (child['name'].casefold(), child['name']))
-    parent = str(directory.parent) if directory.parent != directory else None
-    return dict(folder=str(directory), parent=parent, children=children)
-
-
-def file_stamp(path):
-    s = path.stat()
-    return [s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns]
-
-
-def public_finding(finding):
-    return {key: value for key, value in finding.items() if key != 'sources'}
-
-
-def csv_text(value):
-    return "'" + value if isinstance(value, str) and value.lstrip().startswith(('=', '+', '-', '@')) else value
+ASSETS = {
+    '/recordings/app.js': PAGE / 'recording_workspace.js',
+    '/recordings/style.css': PAGE / 'recording_workspace.css',
+    '/recordings/inspector.js': PAGE / 'waveform-inspector.js',
+    '/recordings/timeline.js': PAGE.parent / 'resources' / 'duplex-timeline.js',
+}
 
 
 class RecordingWorkspace:
@@ -102,10 +59,6 @@ class RecordingWorkspace:
                    (batch_id TEXT PRIMARY KEY REFERENCES batches(id), ai_channel INTEGER)''')
         db.execute('CREATE INDEX IF NOT EXISTS evaluation_recording ON evaluations(recording_id,config_hash)')
 
-    def config(self, db):
-        saved = db.execute('SELECT root,ai_channel FROM recording_workbench_config WHERE id=1').fetchone()
-        return (Path(saved['root']), saved['ai_channel']) if saved else (self.source, None)
-
     def temporary(self):
         with self.lock:
             if self.directory is None:
@@ -124,86 +77,18 @@ class RecordingWorkspace:
         rows = db.execute('SELECT config FROM definitions WHERE id != ? ORDER BY name,version', (MANUAL['id'],))
         return [json.loads(row['config']) for row in rows]
 
-    def scan(self, db, root):
-        if root is None:
-            return
-        if not root.is_dir():
-            return
-        for path in root.rglob('*'):
-            if path.suffix.lower() not in FORMATS or path.is_symlink():
-                continue
-            try:
-                if not path.is_file() or path.resolve() != path:
-                    continue
-                stamp = canonical(file_stamp(path))
-            except OSError:
-                continue
-            db.execute('''INSERT INTO recording_workbench_files VALUES (?, ?, ?, NULL)
-                       ON CONFLICT(root,relative) DO UPDATE SET stamp=excluded.stamp,digest=NULL
-                       WHERE stamp!=excluded.stamp''', (str(root), path.relative_to(root).as_posix(), stamp))
-
-    def entry(self, db, root, relative):
-        row = db.execute('SELECT * FROM recording_workbench_files WHERE root=? AND relative=?',
-                         (str(root), relative)).fetchone()
-        if row is None or root is None:
-            raise ValueError('录音不在已关联的目录清单中，请刷新文件夹')
-        path = root / relative
-        if path.resolve() != path or not path.is_file():
-            raise ValueError('源录音已移走或不可读取')
-        stamp = file_stamp(path)
-        digest = row['digest'] if json.loads(row['stamp']) == stamp else None
-        if digest is None:
-            digest = sha256(path)
-            if file_stamp(path) != stamp:
-                raise ValueError('源录音在读取期间变化，请重试')
-            db.execute('UPDATE recording_workbench_files SET stamp=?,digest=? WHERE root=? AND relative=?',
-                       (canonical(stamp), digest, str(root), relative))
-        return path, stamp, digest
-
-    def entries(self, db, root, channel):
-        rows = db.execute('SELECT relative,stamp,digest FROM recording_workbench_files WHERE root=? ORDER BY relative',
-                          (str(root),)).fetchall()
-        counts = {}
-        durations = dict(db.execute('SELECT id,duration_s FROM recordings'))
-        processed = {r[0] for r in db.execute('SELECT DISTINCT recording_id FROM evaluations')}
-        known = {}
-        for row in db.execute('SELECT id,sources FROM recordings'):
-            for source in json.loads(row['sources']):
-                known[source] = row['id']
-        result = []
-        for row in rows:
-            relative = row['relative']
-            path = root / relative
-            try:
-                exists = path.resolve() == path and path.is_file()
-                fresh = exists and file_stamp(path) == json.loads(row['stamp'])
-            except OSError:
-                exists = fresh = False
-            digest = row['digest'] if fresh else None
-            if digest:
-                if digest not in counts:
-                    counts[digest] = len(recording_history.current_ids(db, digest, channel))
-                status = 'completed' if digest in processed else 'not_run'
-            elif fresh and str(path) in known:
-                status = 'history'
-            else:
-                status = 'not_run' if exists else 'missing'
-            result.append(dict(id=relative, size=json.loads(row['stamp'])[2], status=status,
-                               findings=counts.get(digest, 0), duration=durations.get(digest)))
-        return result
-
     def state(self, request):
         with store.connect(self.app.database) as db:
-            root, channel = self.config(db)
+            root, channel = folder_config(db, self.source)
             if request.get('scan'):
-                self.scan(db, root)
+                scan(db, root)
             jobs = [dict(json.loads(row['payload']), id=row['id'],
                          state='interrupted' if row['state'] == 'running' and row['id'] != self.job else row['state'])
                     for row in db.execute('''SELECT * FROM recording_workbench_jobs
                                           WHERE json_extract(payload,'$.root')=? ORDER BY rowid DESC LIMIT 10''',
                                           (str(root),))]
             return dict(folder=str(root) if root else '', ai_channel=channel,
-                        busy=self.job is not None, files=self.entries(db, root, channel), rules=self.definitions(db), jobs=jobs,
+                        busy=self.job is not None, files=list_entries(db, root, channel), rules=self.definitions(db), jobs=jobs,
                         models=rule_drafting.MODELS, default_prompt=rule_drafting.DEFAULT_PROMPT,
                         custom_model=rule_drafting.CUSTOM_MODEL, model=os.getenv('VOICE_TOOLS_OPENAI_MODEL', 'gpt-4o-mini'),
                         key_on_server=bool(os.getenv('OPENAI_API_KEY')))
@@ -219,7 +104,7 @@ class RecordingWorkspace:
         if channel is not None and (type(channel) is not int or channel not in (0, 1)):
             raise ValueError('AI 声道须为左、右或未知')
         with store.connect(self.app.database) as db:
-            self.scan(db, root)
+            scan(db, root)
             db.execute('INSERT OR REPLACE INTO recording_workbench_config VALUES (1,?,?)', (str(root), channel))
         return self.state({})
 
@@ -272,7 +157,7 @@ class RecordingWorkspace:
             template = (PAGE / 'recording_workspace.html').read_text(encoding='utf-8')
             return template.replace('__SESSION__', self.app.token).encode('utf-8')
         if route in ASSETS:
-            return PAGE / ASSETS[route]
+            return ASSETS[route]
         if route.startswith('/recordings/media/'):
             with self.lock:
                 item = self.media.get(route.rsplit('/', 1)[-1])
@@ -285,21 +170,10 @@ class RecordingWorkspace:
                     pass
         return None
 
-    def findings(self, db, digest, channel, *, history=False):
-        selected = None if history else recording_history.current_ids(db, digest, channel)
-        snapshots = dict(db.execute('''SELECT m.batch_id,m.ai_channel FROM recording_workbench_batch_channels m
-                                    JOIN evaluations e USING(batch_id) WHERE e.recording_id=?''', (digest,)))
-        result = []
-        for row in store.query(db, exact_recording=digest):
-            if selected is None or row['id'] in selected:
-                batch = row['batch_id']
-                result.append(dict(public_finding(row), ai_channel=snapshots.get(batch), mapping_recorded=batch in snapshots))
-        return result
-
     def open(self, request):
         with store.connect(self.app.database) as db:
-            root, channel = self.config(db)
-            path, stamp, digest = self.entry(db, root, request['file'])
+            root, channel = folder_config(db, self.source)
+            path, stamp, digest = read_entry(db, root, request['file'])
         audio, playable, time_origin = self.prepare(path, stamp, digest)
         selected = request.get('channel', 'both')
         if selected not in ('both', 'left', 'right'):
@@ -319,7 +193,7 @@ class RecordingWorkspace:
         with store.connect(self.app.database) as db:
             db.execute('BEGIN')
             summary = self.register(db, path, digest, audio, time_origin)
-            findings = self.findings(db, digest, channel)
+            findings = read_findings(db, digest, channel)
             evaluations = recording_history.evaluations(db, digest, channel)
         return dict(id=digest, duration=audio.duration_s, channels=audio.samples.shape[1], ai_channel=channel,
                     time_origin=time_origin, waveform=summary, url=self.media_url(path, stamp, playable),
@@ -327,8 +201,8 @@ class RecordingWorkspace:
 
     def waveform_window(self, request):
         with store.connect(self.app.database) as db:
-            root, _ = self.config(db)
-            path, stamp, digest = self.entry(db, root, request['file'])
+            root, _ = folder_config(db, self.source)
+            path, stamp, digest = read_entry(db, root, request['file'])
             timing = db.execute('SELECT time_origin FROM recording_workbench_audio WHERE digest=?', (digest,)).fetchone()
         if digest != request['digest'] or timing is None:
             raise ValueError('录音已变化，请重新打开')
@@ -358,7 +232,7 @@ class RecordingWorkspace:
         if not isinstance(refs, list) or not 1 <= len(refs) <= 32 or not isinstance(files, list) or not files:
             raise ValueError('请选择录音和 1–32 条规则')
         with self.app.write_access(), store.connect(self.app.database) as db:
-            root, channel = self.config(db)
+            root, channel = folder_config(db, self.source)
             rules = [store.select_definition(db, ref, timeline=True) for ref in refs]
             if any(r['id'] == MANUAL['id'] for r in rules) or len({r['id'] for r in rules}) != len(rules):
                 raise ValueError('每条规则每次只可运行一个版本')
@@ -388,7 +262,7 @@ class RecordingWorkspace:
             for file in task['files']:
                 try:
                     with store.connect(self.app.database) as db:
-                        path, stamp, digest = self.entry(db, root, file)
+                        path, stamp, digest = read_entry(db, root, file)
                     if digest not in seen:
                         audio, playable, time_origin = self.prepare(path, stamp, digest)
                         results = [self.evaluate(audio, config, channel, playable) for config in rules]
@@ -449,8 +323,8 @@ class RecordingWorkspace:
 
     def manual(self, request):
         with self.app.write_access(), store.connect(self.app.database) as db:
-            root, channel = self.config(db)
-            _, _, digest = self.entry(db, root, request['file'])
+            root, channel = folder_config(db, self.source)
+            _, _, digest = read_entry(db, root, request['file'])
             key = store.save_definition(db, MANUAL)
             batch = 'recording-workbench-manual-' + str(channel)
             db.execute('INSERT OR IGNORE INTO batches VALUES (?,?,?,?,?)', (batch, store.now(), 'completed', __version__, 'manual'))
@@ -462,78 +336,7 @@ class RecordingWorkspace:
             return dict(finding=dict(public_finding(store.add_manual(db, packet)), ai_channel=channel, mapping_recorded=True))
 
     def export(self, request):
-        files = request['files']
-        if not isinstance(files, list) or not files or any(not isinstance(file, str) for file in files) or len(files) != len(set(files)):
-            raise ValueError('请选择要导出的录音')
-        archive = TemporaryFile()
-        try:
-            with closing(ZipFile(archive, 'w', allowZip64=True)) as bundle, store.connect(self.app.database) as db:
-                db.execute('BEGIN')
-                root, role = self.config(db)
-                manifest, findings, snapshots = [], [], {}
-                table = StringIO()
-                columns = ('file', 'sha256', 'label', 'definition_id', 'version', 'batch_id', 'start_s',
-                           'end_s', 'status', 'reviewer', 'reviewed_at', 'comment', 'ai_channel', 'mapping_recorded')
-                writer = csv.DictWriter(table, columns)
-                writer.writeheader()
-                for index, file in enumerate(files, 1):
-                    if not db.execute('SELECT 1 FROM recording_workbench_files WHERE root=? AND relative=?',
-                                      (str(root), file)).fetchone():
-                        raise ValueError('所选录音不在当前目录清单')
-                    row = dict(file=file, path=None, sha256=None, status='source_missing', evaluations=[])
-                    try:
-                        path, stamp, digest = self.entry(db, root, file)
-                    except (ValueError, OSError):
-                        if not request.get('data_only'):
-                            raise ValueError(f'源录音不可用：{file}。可改选「仅数据」或重新关联原目录。')
-                        historical = db.execute('SELECT digest FROM recording_workbench_files WHERE root=? AND relative=?',
-                                                (str(root), file)).fetchone()
-                        digest = historical['digest'] if historical else None
-                    else:
-                        row.update(sha256=digest, status='not_run')
-                        if not request.get('data_only'):
-                            member = f'audio/{index:04}/{path.name}'
-                            calculated = hashlib.sha256()
-                            with path.open('rb') as source, bundle.open(member, 'w', force_zip64=True) as target:
-                                for block in iter(lambda: source.read(1024 * 1024), b''):
-                                    calculated.update(block)
-                                    target.write(block)
-                            if file_stamp(path) != stamp or calculated.hexdigest() != digest:
-                                raise ValueError(f'导出过程中录音变化：{file}，请重试')
-                            row['path'] = member
-                    if digest:
-                        row['sha256'] = digest
-                        row['evaluations'] = recording_history.evaluations(db, digest, role)
-                        if row['status'] != 'source_missing' and row['evaluations']:
-                            row['status'] = 'evaluated'
-                        timing = db.execute('SELECT time_origin FROM recording_workbench_audio WHERE digest=?',
-                                            (digest,)).fetchone()
-                        row['time_origin'] = timing[0] if timing else 'original_pcm' if row['evaluations'] else None
-                        for evaluation in row['evaluations']:
-                            key = evaluation['config_hash']
-                            snapshots[key] = json.loads(db.execute('SELECT config FROM definitions WHERE hash=?', (key,)).fetchone()[0])
-                        for finding in self.findings(db, digest, role, history=request.get('history', False)):
-                            if request.get('confirmed_only') and finding['status'] not in ('confirmed', 'corrected'):
-                                continue
-                            item = dict(finding, file=file, sha256=digest)
-                            findings.append(item)
-                            writer.writerow({field: csv_text(item.get(field, '')) for field in columns})
-                    manifest.append(row)
-                encode = lambda value: json.dumps(value, ensure_ascii=False, indent=2)
-                # A single legacy manifest field can describe only a homogeneous set of evidence.
-                channels = {e['ai_channel'] for row in manifest for e in row['evaluations']}
-                manifest_channel = channels.pop() if len(channels) == 1 else None
-                metadata = dict(schema_version='1.0', ai_channel=manifest_channel, selected_ai_channel=role,
-                                scope='history' if request.get('history') else 'current', recordings=manifest)
-                bundle.writestr('recordings.json', encode(metadata))
-                bundle.writestr('annotations.json', encode(dict(schema_version='1.0', findings=findings)))
-                bundle.writestr('annotations.csv', table.getvalue().encode('utf-8-sig'))
-                for key, config in snapshots.items():
-                    bundle.writestr(f'rules/{key}.json', encode(config))
-            return archive
-        except BaseException:
-            archive.close()
-            raise
+        return export_archive(self.app.database, self.source, request)
 
     def dispatch(self, route, request):
         if not isinstance(request, dict):

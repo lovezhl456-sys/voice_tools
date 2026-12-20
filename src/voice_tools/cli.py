@@ -24,11 +24,19 @@ def main(argv=None):
         importlib.import_module(module).register(commands)
     schema = commands.add_parser("schema", help="离线输出命令参数与机器接入契约")
     schema.add_argument("--tool", dest="selected_tool", choices=tuple(name for name in commands.choices if name != "schema"))
+
     def run_schema(args):
         from .core.schema import contract
         from .tools.homer.client import build_parser
-        print(json.dumps(contract(parser, args.selected_tool, {"homer": build_parser()}), ensure_ascii=False, allow_nan=False))
+        from .tools.latency.contract import public_contract
+
+        schema_data = {
+            "latency_contract": public_contract(),
+            **contract(parser, args.selected_tool, {"homer": build_parser()}),
+        }
+        print(json.dumps(schema_data, ensure_ascii=False, allow_nan=False))
         return 0
+
     schema.set_defaults(run=run_schema)
     # 已有独立 CLI 的工具可自行解析参数，保留它的帮助、错误格式和退出码。
     routing = argv[1:] if machine else argv

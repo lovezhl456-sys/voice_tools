@@ -1,31 +1,14 @@
 from dataclasses import replace
 from datetime import datetime, timezone
 import hashlib
-from pathlib import Path
 import shutil
 
 from voice_tools import __version__
+from voice_tools.audio.discovery import discover
 from voice_tools.audio.io import read_wav
 from voice_tools.core.files import new_output, read_json, sha256, write_json
 from .detector import Config, analyze
 from .reports import render_report
-
-
-def discover(inputs):
-    paths = set()
-    for raw in inputs:
-        path = Path(raw)
-        if not path.exists():
-            raise ValueError(f"输入不存在：{path}")
-        if path.is_dir():
-            paths.update(p.resolve() for p in path.rglob("*") if p.is_file() and p.suffix.lower() == ".wav")
-        elif path.suffix.lower() == ".wav":
-            paths.add(path.resolve())
-        else:
-            raise ValueError(f"目前仅接收 PCM16 WAV：{path}")
-    if not paths:
-        raise ValueError("未找到 WAV 文件")
-    return sorted(paths)
 
 
 def load_evidence(path, audio_hash):

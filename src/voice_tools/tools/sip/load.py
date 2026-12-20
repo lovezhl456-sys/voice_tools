@@ -12,7 +12,8 @@ from pathlib import Path
 from voice_tools.core.files import new_output, read_json, sha256, write_json
 from .batch import resolve_scenario, stop_process
 from .processes import termination_as_interrupt
-from .scenario import number, object_fields, sip_uri, text
+from .fields import number, object_fields, text
+from .scenario import sip_uri
 
 
 def validate_request(data, base):

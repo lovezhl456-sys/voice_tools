@@ -4,6 +4,8 @@ from pathlib import Path
 
 import numpy as np
 
+from .fields import DIGITS, number, object_fields, text
+
 
 KINDS = {
     "response_code": {"codes"},
@@ -15,8 +17,6 @@ KINDS = {
 
 
 def validate_assertions(value):
-    # Import locally to keep scenario validation independent of the evaluator.
-    from .scenario import DIGITS, number, object_fields, text
     if not isinstance(value, list) or len(value) > 64:
         raise ValueError("assertions 必须是最多 64 项的列表")
     result, ids = [], set()

@@ -2,24 +2,17 @@
 import importlib.util
 import json
 import os
-import tempfile
 import unittest
 import wave
-from pathlib import Path
 
-from tests.sip import test_loopback
+from tests.sip.loopback_fixture import LoopbackFixture
 
 
 @unittest.skipUnless(os.environ.get("VOICE_TOOLS_SIP_LOOPBACK") == "1" and importlib.util.find_spec("pjsua2"), "optional localhost media observation")
-class NativeObservationTests(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.root = Path(self.tmp.name)
-
+class NativeObservationTests(LoopbackFixture, unittest.TestCase):
     def call(self, **kwargs):
         kwargs.setdefault("benchmark", {"case_id": "loopback", "detector": {"backend": "energy"}})
-        return test_loopback.LoopbackTests.call(self, **kwargs)
+        return super().call(**kwargs)
 
     def test_bidirectional_frames_and_audio_trigger(self):
         proc, result, peer = self.call(steps=[

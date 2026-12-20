@@ -5,15 +5,15 @@ from pathlib import Path
 
 from voice_tools import __version__
 from voice_tools.core.review.motion import embed_motion
-from .definition import load, validate
-from .metrics import catalog
-from .schema import schema
+from ..definition import load, validate
+from ..metrics import catalog
+from ..schema import schema
 
 ROOT = Path(__file__).parent
 
 
 def templates():
-    return [load(ROOT / 'resources' / (name + '.json')) for name in ('ai-silence', 'low-volume')]
+    return [load(ROOT.parent / 'resources' / (name + '.json')) for name in ('ai-silence', 'low-volume')]
 
 
 def document(definitions=(), session=None, back_link=None):

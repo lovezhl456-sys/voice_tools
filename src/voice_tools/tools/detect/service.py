@@ -3,10 +3,10 @@ import json
 import uuid
 
 from voice_tools import __version__
+from voice_tools.audio.discovery import discover
 from voice_tools.audio.io import read_wav
 from voice_tools.audio.health import waveform
 from voice_tools.core.files import sha256
-from voice_tools.tools.recording_qa.batch import discover
 from .definition import canonical, fingerprint, identifier, validate
 from .engine import analyze
 from .store import evaluation_rows, now, query, save_definition

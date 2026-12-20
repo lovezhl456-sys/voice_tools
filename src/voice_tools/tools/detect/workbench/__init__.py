@@ -2,15 +2,14 @@
 import hashlib
 import json
 from pathlib import Path
-
-from voice_tools.core.review.motion import embed_motion
 import threading
 import uuid
 
+from voice_tools.audio.discovery import discover
 from voice_tools.core.files import sha256
-from voice_tools.tools.recording_qa.batch import discover
-from . import store, workspace
-from .definition import fields, fingerprint
+from voice_tools.core.review.motion import embed_motion
+from .. import store, workspace
+from ..definition import fields, fingerprint
 
 ROOT = Path(__file__).parent
 
@@ -83,7 +82,7 @@ class Workbench:
     def html(self):
         session = json.dumps({'token': self.app.token}).replace('<', '\\u003c')
         return embed_motion((ROOT / 'workspace.html').read_text(encoding='utf-8')
-                .replace('__STYLE__', (ROOT / 'editor.css').read_text(encoding='utf-8') + (ROOT / 'workspace.css').read_text(encoding='utf-8'))
+                .replace('__STYLE__', (ROOT.parent / 'editor' / 'editor.css').read_text(encoding='utf-8') + (ROOT / 'workspace.css').read_text(encoding='utf-8'))
                 .replace('__SCRIPT__', (ROOT / 'workspace.js').read_text(encoding='utf-8')).replace('__SESSION__', session))
 
     def update_job(self, identity, **changes):
@@ -144,7 +143,7 @@ class Workbench:
         if not paths:
             return {'skipped': True, 'message': '没有需要检测的新录音；这些录音已由所选规则成功检测。'}
         def action(progress):
-            from . import report, service
+            from .. import report, service
             batch = 'run-' + str(uuid.uuid4())
             target = self.app.output / 'reports' / batch
             with store.connect(self.app.database) as db:

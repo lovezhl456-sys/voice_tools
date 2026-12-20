@@ -7,7 +7,7 @@ import uuid
 from voice_tools.audio.io import read_wav, write_wav
 from voice_tools.core.files import new_output, sha256, write_json
 from voice_tools.core.review.page import ASSETS, embed_playback_assets
-from . import definition, store
+from .. import definition, store
 
 ROOT = Path(__file__).parent
 
@@ -43,7 +43,7 @@ def add_audio(output, record):
 def add_channel_roles(payload):
     # These original examples predate channel_layout. Match their complete validated
     # configurations, so renaming a metric or reversing channels cannot reuse a guess.
-    resources = ROOT / 'resources'
+    resources = ROOT.parent / 'resources'
     roles_by_hash = {
         definition.fingerprint(definition.load(resources / 'ai-silence.json')): ('user', 'assistant'),
         definition.fingerprint(definition.load(resources / 'low-volume.json')): (None, 'assistant'),
@@ -95,7 +95,7 @@ def render(db, output, include_audio=False, hide_paths=False, batch=None):
             for error in batch['errors']:
                 source = error['source']
                 error.update(source=Path(source).name, error=error['error'].replace(source, Path(source).name))
-    from .editor import render as render_editor
+    from ..editor import render as render_editor
     render_editor(output / 'config.html', [item['config'] for item in payload['definitions']], 'index.html')
     add_channel_roles(payload)
     write_json(output / 'results.json', payload)
@@ -109,8 +109,8 @@ def render_page(payload):
     page = embed_playback_assets((ROOT / 'report.html').read_text(encoding='utf-8'))
     page = page.replace('__STYLE__', (ROOT / 'report.css').read_text(encoding='utf-8'))
     page = page.replace('__FILTER__', (ASSETS / 'file-filter.js').read_text(encoding='utf-8'))
-    duplex_license = (ROOT / 'resources' / 'pipecat-ui.LICENSE.txt').read_text(encoding='utf-8')
-    duplex_script = (ROOT / 'duplex-timeline.js').read_text(encoding='utf-8')
+    duplex_license = (ROOT.parent / 'resources' / 'pipecat-ui.LICENSE.txt').read_text(encoding='utf-8')
+    duplex_script = (ROOT.parent / 'resources' / 'duplex-timeline.js').read_text(encoding='utf-8')
     page = page.replace('__DUPLEX_SCRIPT__', f'/*\n{duplex_license}*/\n{duplex_script}')
     page = page.replace('__SCRIPT__', (ROOT / 'report.js').read_text(encoding='utf-8')).replace('__DATA__', data)
     page = page.replace('当前机会', '当前片段').replace('标注窗口 · 固定', '当前标注 · 固定')

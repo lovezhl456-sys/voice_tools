@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 
 from voice_tools.core.files import read_json, sha256, write_json
-from .reports import LABELS, REVIEW_FIELDS, EXTRA_REVIEW_FIELDS
+from .review_fields import LABELS, REVIEW_FIELDS, EXTRA_REVIEW_FIELDS
 
 DECISIONS = {"missing", "delayed", "audible", "exclude", "uncertain"}
 

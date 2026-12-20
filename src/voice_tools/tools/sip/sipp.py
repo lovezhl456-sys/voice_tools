@@ -12,7 +12,8 @@ from pathlib import Path
 
 from voice_tools.core.files import new_output, read_json, sha256, write_json
 from .pcap import export_stream, media_from_stream, select
-from .scenario import number, sip_uri
+from .fields import number
+from .scenario import sip_uri
 from .processes import termination_as_interrupt
 
 

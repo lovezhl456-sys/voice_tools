@@ -1,39 +1,14 @@
 """Strict, offline scenario validation. Native SIP libraries are never imported here."""
-import math
 import re
 import wave
 from pathlib import Path
 
 from voice_tools.core.files import read_json, sha256
+from voice_tools.core.sip_contract import MAX_SECONDS, VERSION, template as template
+from .fields import DIGITS, number, object_fields, text
 
-VERSION = "1.0"
-MAX_SECONDS = 900
 URI = re.compile(r"^sip:[A-Za-z0-9_.!~*'()%+\-]+@(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(?::[0-9]{1,5})?(?:;transport=udp)?$")
 SERVER = re.compile(r"^sip:(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(?::[0-9]{1,5})?(?:;transport=udp)?$")
-DIGITS = "0123456789*#ABCD"
-
-
-def object_fields(value, allowed, label):
-    if not isinstance(value, dict):
-        raise ValueError(f"{label} 必须是对象")
-    unknown = set(value) - set(allowed)
-    if unknown:
-        raise ValueError(f"{label} 存在未知字段：{', '.join(sorted(unknown))}")
-    return value
-
-
-def number(value, low, high, label, integer=False):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or (isinstance(value, float) and not math.isfinite(value)):
-        raise ValueError(f"{label} 必须是有限数值")
-    if not low <= value <= high or (integer and not isinstance(value, int)):
-        raise ValueError(f"{label} 须为 {low}–{high}" + (" 的整数" if integer else ""))
-    return value
-
-
-def text(value, label, max_length=256):
-    if not isinstance(value, str) or not value or len(value) > max_length or any(ord(c) < 32 for c in value):
-        raise ValueError(f"{label} 必须是非空、无控制字符的字符串")
-    return value
 
 
 def sip_uri(value, label="target_uri", server=False):
@@ -211,11 +186,3 @@ def load_scenario(path):
     if benchmark is not None:
         result["benchmark"] = benchmark
     return result
-
-
-def template(media=None):
-    return {"schema_version": VERSION, "target_uri": "sip:test@example.invalid:5060", "account": {"id_uri": "sip:tester@127.0.0.1"},
-            "network": {"sip_port": 0, "rtp_port": 4000}, "codec": "PCMA", "connect_timeout_s": 30,
-            "max_call_s": MAX_SECONDS if media else 120, "record_early": False,
-            "steps": ([{"action": "play_media", "file": media}] if media else [{"action": "wait", "seconds": 1}, {"action": "dtmf", "digits": "1", "duration_ms": 160, "gap_ms": 100}])
-            + [{"action": "wait", "seconds": 2}, {"action": "hangup"}]}

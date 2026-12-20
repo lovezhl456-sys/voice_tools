@@ -15,7 +15,7 @@ import numpy as np
 from voice_tools.audio.rtp import decode_g711, parse_rtp
 from voice_tools.core.files import sha256
 from voice_tools.tools.report.pcap import FIELDS
-from .echo import MATCH_RATE, WINDOW_S, match_source, observation_times, resample, summarize_matches
+from .echo_matching import WINDOW_S, match_source, observation_times, resample, summarize_matches
 from .evidence import packet_metrics
 
 MAX_PACKETS = 250000
