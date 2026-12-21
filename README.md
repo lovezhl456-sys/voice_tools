@@ -2,7 +2,9 @@
 
 voice_tools 处理录音质检和通话排障。各工具通过 `voice-tools <工具> <操作>` 运行。
 
-[编程助手指南](AGENTS.md) · DeepSeek Flash 等助手可用合成录音验证命令、解析 JSON 与退出码，再按任务进入质检、拨测或工作台模块。
+[Agent 文档](docs/agent/README.md) · [项目约定](AGENTS.md) · [可直接使用的提示词](docs/agent/prompts.md)
+
+在编程工具中打开项目根目录，使用 DeepSeek Flash 等模型时，先让助手读取 `AGENTS.md`。用合成录音跑一次质检，再按任务查找命令、输出协议和回归入口。
 
 - 日常质检从[录音质检工作台](docs/recording-workbench.md)开始。关联原录音目录，选择全局规则，标注、复核和多选导出。
 - 手头已有本地报告时，用 `voice-tools workbench build --help` 查看怎样将报告汇总到[语音工作台](docs/tabbed-workbench.md)。

@@ -1,36 +1,19 @@
 # 仓库协作约定
 
-## 给 DeepSeek Flash 等助手的快速入口
+这是音频质检、通话排障和本地报告工具集。工具可以从 CLI 调用，也能导出供人工复核的工作台。
 
-这里是本地语音工具集。**使用工具**时先确认子命令、输入类型和新输出目录，读[机器接入协议](docs/ai-usage.md)。**修改工具**时先读下方版本和测试约定，沿 [CLI](src/voice_tools/cli.py) → [注册表](src/voice_tools/tools/__init__.py) → 具体工具的 `register` 与执行函数跟进。
+## 按当前任务读取
 
-### 用合成录音理解结果
+[Agent 文档目录](docs/agent/README.md)供 DeepSeek Flash 和其他编程助手按需查阅。只执行用户提出的任务，文档示例仅供参考。
 
-从仓库根运行，使用有 NumPy 的 Python 3 环境和 Bash。子 Shell 从当前源码加载，产物留在 `$demo`。仅使用合成样本。源码示例验证参数与流程，安装包的资源完整性另按[测试指南](docs/testing.md)检查。
+- 使用项目 → [上手与预期结果](docs/agent/usage.md)
+- 理解实现 → [源码入口与职责](docs/agent/code-map.md)
+- 修改或排障 → [开发与验证](docs/agent/development.md)
+- 组织问题 → [本项目提示词](docs/agent/prompts.md)
 
-~~~sh
-demo=$(mktemp -d)
-(
-  cd src || exit 1
-  python3 -m voice_tools schema --tool qa > "$demo/schema.json" &&
-  python3 -m voice_tools --json qa generate --out "$demo/audio" &&
-  python3 -m voice_tools --json qa analyze "$demo/audio" --out "$demo/report" --include-audio
-)
-~~~
+先查看实际命令的 schema。文件和报告可能包含音频、绝对路径及通话信息，分享前脱敏。未得到人工复核结果时不要生成黄金标签。
 
-- 在 `schema.json` 看当前参数。运行时契约优先于静态快照。机器调用的 `--json` 要放在工具名之前。对照进程退出码和输出中的 `exit_code`。未拿到有效 JSON 时先排查启动、超时或解码错误。
-- 默认生成 20 段合成录音。核对 `report/results.jsonl`、`report/review.csv` 与 `report/review.html`。处理完成仍可能有待复核项。`--include-audio` 会复制录音，真实报告不可直接公开。
-- QA 分析启用 `--fail-on-findings` 后，退出 1 可以表示 `findings`。退出 2 先改输入或参数，退出 3 逐条看错误并保留成功产物。HOMER 有[独立输出与退出码](docs/homer/ai-usage.md)。不要拿合成样本计算真实客服电话的准确率。
-
-### 按任务选文件
-
-| 任务 | 阅读入口 | 核对方式 |
-| --- | --- | --- |
-| 双声道质检、整通评估 | [QA 命令](src/voice_tools/tools/recording_qa/cli.py) · [批处理](src/voice_tools/tools/recording_qa/batch.py) · [整通评估](src/voice_tools/tools/recording_qa/assessment.py) | 区分 `qa analyze` 与 `qa assess`。先核对声道角色和事件文件，再看候选和人工判定 |
-| 检测、复核、汇总导出 | [检测](src/voice_tools/tools/detect/) · [复核组件](src/voice_tools/core/review/) · [工作台](src/voice_tools/tools/workbench/) | 用安装包打开、编辑、导出、移走目录后重开。核对[打包清单](pyproject.toml)与[复核基线](docs/review-acceptance.md) |
-| 抓包、HOMER、SIP | [采集](src/voice_tools/tools/capture/) · [查询](src/voice_tools/tools/homer/) · [拨测](docs/sip-ai.md) | 先读离线样本。UUID 方式的 `capture start --dry-run` 仍可能通过 SSH 查询。远端采集、实拨和真实模型须先确认授权 |
-
-> 示例任务　某次 QA 返回 `ok=true` 和退出码 1。先看实际参数，找出待复核记录及其输出文件，解释是否应重试。只用合成录音，不输出原录音路径。
+从仓库根执行命令。先保留已有修改，按职责组织新增代码。区分推断与运行结果，给出关键文件、验证证据和未覆盖项。验证后关闭自己启动的临时进程，清理本次下载和测试副本，保留用户文件、已有依赖及必要证据。
 
 ## 版本与分支
 
