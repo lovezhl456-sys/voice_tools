@@ -140,7 +140,7 @@ voice-tools report build --capture outputs/call-capture --audio data/call.wav \
 | [工具源码](src/voice_tools/tools) | `visqol/`、`audio/`、`recording_qa/`、`homer/`、`capture/`、`sessions/` 与 `report/`，各自维护业务逻辑 |
 | [测试](tests) | 录音场景、人工复核、模拟 SSH/HOMER、PCAP 会话检索与统一入口回归 |
 | [测试指南](docs/testing.md) | 依赖与源码来源、按影响选测、默认全量、模型／原生专项及结果复用 |
-| [CI 模板](docs/ci.example.yml) | 尚未启用的 Python 示例，不能代替完整交付验证 |
+| [持续集成](.github/workflows/ci.yml) | 桌面安装包、跨版本质检、Python、Studio 和 CLI。见[复现步骤](docs/testing.md#跨版本质检) |
 | [HOMER 整合来源](docs/homer/integration.md) | 原包校验值、迁移范围与保留的历史资料 |
 
 模块内部小改动先运行相关模块及调用方；公共接口、共享格式、跨工具流程变化及含代码／测试变更的 PR 交付前跑默认全量。同一代码状态的验证结果可复用。真实模型和 SIP 原生回环独立运行，命令与跳过边界见[测试指南](docs/testing.md)。

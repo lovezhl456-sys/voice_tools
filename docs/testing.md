@@ -234,3 +234,17 @@ python scripts/check_detection.py --package-root .local/review-acceptance/packag
 `check_detection.py` 同时从安装包 CLI 生成整通规则检查、间隙报告和工作台，移动输出目录后运行 H01–H04（桌面共 4 项）：各 Tab 与本地资源、表单/播放/历史保留、复核导出→CLI 入库→新工作台重开、file 协议任务导出/导入、缺失入口/非空输出/目录包含/符号链接拒绝，以及 HTTP 加载失败重试。证据包含 `site/workbench-evidence.json` 的命令与复制文件 SHA-256、导出文件、截图和逐项 JSON。无单元测试新增，不运行模型/真实线路。
 
 W05 额外覆盖公开 schema 到实际服务恢复：先启动并保存工作区，核对 schema/快照中 inputs 可省略，再停止并省略 inputs 重启，浏览器确认录音目录和规则恢复。H01 同时覆盖记住非首标签后无 hash 重开、切换再后退/前进。schema 导出逻辑变动时，还需在支持的 Python 版本间比较完整 CLI 导出。
+
+## 跨版本质检
+
+[持续集成](../.github/workflows/ci.yml)在推送和 PR 上分别执行离线默认测试、安装包桌面检查与双版本对照。沿用上面的隔离环境，先用 `python scripts/check_review.py --out .artifacts/review` 构建候选 wheel。以下命令需要包含 0.23.3 的 Git 历史和新的输出目录。
+
+~~~sh
+previous=$(mktemp -d)
+git archive 1350fc580aec5b7f8ba93a6e5d51f31d1d09bd24 | tar -x -C "$previous"
+python -m pip wheel --no-index --no-deps --no-build-isolation -w .artifacts/baseline "$previous"
+python scripts/quality/check_upgrade.py --previous .artifacts/baseline/voice_tools-*.whl \
+  --candidate .artifacts/review/wheels/voice_tools-*.whl --out .artifacts/upgrade
+~~~
+
+0.23.3 生成 20 段合成录音。两个安装目录的 CLI 使用同一批输入，逐行比较 JSONL，单独验证工具版本。缺行、加载错版本、候选数量变化、输入被修改、CSV 或音频不同均会失败。两轮完整结果在 before、after 目录，摘要与命令保存在 verification.json。CI 只上传验证清单。真实模型、原生电话和引擎专项仍按各自手册单独运行。

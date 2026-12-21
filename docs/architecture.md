@@ -61,7 +61,7 @@ voice_tools/
 │   ├── recording-qa.md
 │   ├── homer.md                  # HOMER 完整手册与迁移说明
 │   ├── homer/                    # AI 调用约定、来源和历史资料
-│   └── ci.example.yml            # 安装与测试模板，启用时移至 .github/workflows/
+│   └── ci.example.yml            # 独立 Python 示例，完整检查见 .github/workflows/ci.yml
 └── examples/                     # 不含真实录音的配置示例
 ```
 

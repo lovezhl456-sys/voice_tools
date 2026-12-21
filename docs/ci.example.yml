@@ -1,4 +1,4 @@
-# 未启用的 Python 示例；不是完整交付门禁。
+# 此文件仅演示 Python 版本矩阵。实际运行的工作流见 ../.github/workflows/ci.yml。
 # 使用前按 docs/testing.md 准备系统工具及 Node：部分 Python 测试也会调用它们。
 # 此示例不包含 Node 测试、Studio/CLI 兼容和浏览器验收，不能称为默认全量通过。
 name: python-tests-example
